@@ -16,11 +16,11 @@ GRADE_POINTS = {
 }
 
 
-class GradePlanerGUI:
+class GradePlannerGUI:
     def __init__(self, root=None, controller=None):
         """
-        root를 넘기지 않고 GradePlanerGUI()로 호출해도 새 창을 생성하고,
-        GradePlanerGUI(root) 형태로 넘겨도 동작하도록 구성했습니다.
+        root를 넘기지 않고 GradePlannerGUI()로 호출해도 새 창을 생성하고,
+        GradePlannerGUI(root) 형태로 넘겨도 동작하도록 구성했습니다.
         """
         self.owns_root = root is None
         self.root = root if root is not None else tk.Tk()
@@ -649,5 +649,5 @@ class GradePlanerGUI:
 
 
 if __name__ == "__main__":
-    app = GradePlanerGUI()
+    app = GradePlannerGUI()
     app.run()
