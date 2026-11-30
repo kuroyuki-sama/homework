@@ -1,3 +1,107 @@
 [
-    
+    {
+        "semester_name": "1-1",
+        "subjects": [
+            {
+                "subject_name": "프로그래밍1",
+                "credit": 3,
+                "grade": "A+"
+            },
+            {
+                "subject_name": "AI혁명",
+                "credit": 2,
+                "grade": "A+"
+            },
+            {
+                "subject_name": "SU 인성코칭1",
+                "credit": 1,
+                "grade": "A+"
+            },
+            {
+                "subject_name": "영어회화1",
+                "credit": 2,
+                "grade": "A+"
+            },
+            {
+                "subject_name": "발표스피치와커뮤니케이션",
+                "credit": 2,
+                "grade": "C+"
+            },
+            {
+                "subject_name": "컴퓨터개론",
+                "credit": 3,
+                "grade": "A+"
+            },
+            {
+                "subject_name": "드림프로젝트",
+                "credit": 2,
+                "grade": "A+"
+            },
+            {
+                "subject_name": "데이터기반사고",
+                "credit": 3,
+                "grade": "A+"
+            }
+        ]
+    },
+    {
+        "semester_name": "1-2",
+        "subjects": [
+            {
+                "subject_name": "빅데이터프로그래밍",
+                "credit": 2,
+                "grade": "A0"
+            },
+            {
+                "subject_name": "비판적사고",
+                "credit": 3,
+                "grade": "A+"
+            },
+            {
+                "subject_name": "프로그래밍2",
+                "credit": 3,
+                "grade": "A+"
+            },
+            {
+                "subject_name": "디지털공학설계",
+                "credit": 3,
+                "grade": "A+"
+            },
+            {
+                "subject_name": "관계의심리학",
+                "credit": 2,
+                "grade": "B+"
+            }
+        ]
+    },
+    {
+        "semester_name": "2-1",
+        "subjects": [
+            {
+                "subject_name": "망한과목테스트",
+                "credit": 2,
+                "grade": "C+"
+            },
+            {
+                "subject_name": "테스트2",
+                "credit": 3,
+                "grade": "D+"
+            },
+            {
+                "subject_name": "재수강테스트1",
+                "credit": 2,
+                "grade": "F"
+            }
+        ]
+    },
+    {
+        "semester_name": "2-2",
+        "subjects": [
+            {
+                "subject_name": "재수강테스트1",
+                "credit": 2,
+                "grade": "A+"
+            }
+        ]
+    }
 ]

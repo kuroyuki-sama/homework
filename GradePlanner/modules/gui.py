@@ -1,30 +1,28 @@
-import json
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import messagebox, ttk
 
-# 등급별 평점 기준 (학교 기준에 맞게 수정 가능)
-GRADE_POINTS = {
-    "A+": 4.5,
-    "A0": 4.0,
-    "B+": 3.5,
-    "B0": 3.0,
-    "C+": 2.5,
-    "C0": 2.0,
-    "D+": 1.5,
-    "D0": 1.0,
-    "F": 0.0,
-}
+from .subject import Subject
+from .semester import Semester
+from .grade_calculator import GradeCalculator
+from .data_manager import DataManager
+
+# 평점 기준은 GradeCalculator의 기준을 공통으로 사용
+GRADE_POINTS = GradeCalculator.GRADE_POINTS
 
 
 class GradePlannerGUI:
-    def __init__(self, root=None, controller=None):
-        """
-        root를 넘기지 않고 GradePlannerGUI()로 호출해도 새 창을 생성하고,
-        GradePlannerGUI(root) 형태로 넘겨도 동작하도록 구성했습니다.
-        """
+    def __init__(self, root=None, semester_list=None, calculator=None, data_manager=None):
+        """main.py에서 전달한 학기 목록과 계산·저장 객체를 사용합니다."""
         self.owns_root = root is None
         self.root = root if root is not None else tk.Tk()
-        self.controller = controller  # 추후 백엔드/컨트롤러 연결용
+
+        # main.py에서 전달받은 객체를 GUI의 기준 데이터로 사용
+        self.semester_list = semester_list if semester_list is not None else []
+        self.calculator = calculator if calculator is not None else GradeCalculator()
+        self.data_manager = data_manager if data_manager is not None else DataManager()
+
+        # GUI에서 입력하는 학기 순서(1학년 1학기 ~ 4학년 2학기)에 맞춰 정렬
+        self._sort_semesters()
 
         self.root.title("GradePlanner - 학점 관리 및 목표 성적 시뮬레이터")
         self.root.geometry("840x640")
@@ -38,13 +36,42 @@ class GradePlannerGUI:
         style.configure("Treeview.Heading", font=("맑은 고딕", 10, "bold"))
         style.configure("Treeview", font=("맑은 고딕", 10), rowheight=26)
 
-        # 상태 데이터
-        self.current_courses = []  # 현재 학기/누적 과목 리스트
-        self.sim_courses = []  # 과목별 성적 조합 시뮬레이션 과목 리스트
+        # 시뮬레이션 과목은 실제 성적 데이터와 분리해 임시로 관리
+        self.sim_courses = []
         self.current_screen = "main"
 
         self._build_layout()
         self.show_main_screen()
+
+    def _semester_sort_key(self, semester):
+        """학기 이름 '1-1', '1-2' 등을 정렬하기 위한 기준"""
+        try:
+            year, term = semester.semester_name.split("-")
+            return int(year), int(term)
+        except (ValueError, AttributeError):
+            return 9999, 9999
+
+    def _sort_semesters(self):
+        self.semester_list.sort(key=self._semester_sort_key)
+
+    def _get_course_rows(self):
+        """화면에 표시할 (Semester, Subject) 쌍을 학기 순서대로 반환"""
+        return [
+            (semester, subject)
+            for semester in self.semester_list
+            for subject in semester.subjects
+        ]
+
+    def _get_or_create_semester(self, semester_name):
+        """이름이 같은 학기가 있으면 반환하고, 없으면 새로 생성"""
+        for semester in self.semester_list:
+            if semester.semester_name == semester_name:
+                return semester
+
+        semester = Semester(semester_name)
+        self.semester_list.append(semester)
+        self._sort_semesters()
+        return semester
 
     def _build_layout(self):
         """상단 헤더/네비게이션과 메인 콘텐츠 영역을 구성합니다."""
@@ -449,11 +476,17 @@ class GradePlannerGUI:
         elif self.current_screen == "grade" and hasattr(self, "tree_grades"):
             for item in self.tree_grades.get_children():
                 self.tree_grades.delete(item)
-            for c in self.current_courses:
+            for semester, subject in self._get_course_rows():
                 self.tree_grades.insert(
                     "",
                     "end",
-                    values=(c["semester"], c["subject"], c["credit"], c["grade"], c["point"]),
+                    values=(
+                        semester.semester_name,
+                        subject.subject_name,
+                        subject.credit,
+                        subject.grade,
+                        GRADE_POINTS[subject.grade],
+                    ),
                 )
             self.lbl_grade_summary.config(
                 text=f"총 이수 학점: {total_credits} 학점   |   현재 누적 평균 평점: {gpa:.2f} / 4.50"
@@ -472,26 +505,41 @@ class GradePlannerGUI:
     # 내부 계산 및 이벤트 핸들러
     # ==========================================================
     def _get_current_stats(self):
-        total_credits = sum(c["credit"] for c in self.current_courses)
-        total_points = sum(c["credit"] * c["point"] for c in self.current_courses)
-        gpa = (total_points / total_credits) if total_credits > 0 else 0.0
+        """재수강 과목은 가장 최근 학기의 정보만 반영한 누적 통계"""
+        latest_subjects = {}
+
+        for semester, subject in self._get_course_rows():
+            key = subject.subject_name.strip().casefold()
+            latest_subjects[key] = subject
+
+        total_credits = sum(subject.credit for subject in latest_subjects.values())
+        gpa = self.calculator.calculate_cumulative_gpa(self.semester_list)
         return total_credits, gpa
 
     def _add_course(self):
-        subject = self.ent_subject.get().strip()
-        if not subject:
+        subject_name = self.ent_subject.get().strip()
+        if not subject_name:
             messagebox.showwarning("입력 오류", "과목명을 입력하세요.")
             return
+
+        semester_name = self.cb_semester.get()
+        semester = self._get_or_create_semester(semester_name)
+
+        # 같은 학기 안에서 동일 과목명이 중복 등록되는 것 방지
+        normalized_name = subject_name.casefold()
+        for existing_subject in semester.subjects:
+            if existing_subject.subject_name.strip().casefold() == normalized_name:
+                messagebox.showwarning(
+                    "중복 과목",
+                    "같은 학기에 동일한 과목이 이미 등록되어 있습니다."
+                )
+                return
+
         grade = self.cb_grade.get()
-        self.current_courses.append(
-            {
-                "semester": self.cb_semester.get(),
-                "subject": subject,
-                "credit": int(self.cb_credit.get()),
-                "grade": grade,
-                "point": GRADE_POINTS[grade],
-            }
-        )
+        credit = int(self.cb_credit.get())
+        new_subject = Subject(subject_name, credit, grade)
+        semester.add_subject(new_subject)
+
         self.ent_subject.delete(0, tk.END)
         self.refresh_display()
 
@@ -499,8 +547,13 @@ class GradePlannerGUI:
         selected = self.tree_grades.selection()
         if not selected:
             return
+
         idx = self.tree_grades.index(selected[0])
-        del self.current_courses[idx]
+        course_rows = self._get_course_rows()
+        if idx < len(course_rows):
+            semester, subject = course_rows[idx]
+            semester.delete_subject(subject.subject_name)
+
         self.refresh_display()
 
     def _calculate_required_gpa(self):
@@ -516,8 +569,9 @@ class GradePlannerGUI:
             return
 
         cur_credits, cur_gpa = self._get_current_stats()
-        total_credits = cur_credits + next_credits
-        required_gpa = ((target_gpa * total_credits) - (cur_gpa * cur_credits)) / next_credits
+        required_gpa = self.calculator.calculate_required_gpa(
+            cur_gpa, cur_credits, target_gpa, next_credits
+        )
 
         if required_gpa > 4.5:
             self.lbl_target_result.config(
@@ -605,41 +659,20 @@ class GradePlannerGUI:
     # JSON 파일 저장 및 조회
     # ==========================================================
     def save_json(self):
-        file_path = filedialog.asksaveasfilename(
-            defaultextension=".json",
-            filetypes=[("JSON files", "*.json")],
-            initialfile="grades_data.json",
-            title="성적 데이터 저장",
-        )
-        if not file_path:
-            return
-
-        payload = {
-            "current_courses": self.current_courses,
-            "sim_courses": self.sim_courses,
-        }
+        """DataManager를 통해 학기별 성적 데이터를 저장"""
         try:
-            with open(file_path, "w", encoding="utf-8") as f:
-                json.dump(payload, f, ensure_ascii=False, indent=4)
-            messagebox.showinfo("저장 완료", "JSON 파일로 저장되었습니다.")
+            self.data_manager.save_data(self.semester_list)
+            messagebox.showinfo("저장 완료", "성적 데이터가 grade_data.json에 저장되었습니다.")
         except Exception as e:
             messagebox.showerror("저장 오류", f"저장 실패:\n{e}")
 
     def load_json(self):
-        file_path = filedialog.askopenfilename(
-            filetypes=[("JSON files", "*.json")],
-            title="성적 데이터 불러오기",
-        )
-        if not file_path:
-            return
-
+        """DataManager를 통해 저장된 학기별 성적 데이터를 불러오기"""
         try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                payload = json.load(f)
-            self.current_courses = payload.get("current_courses", [])
-            self.sim_courses = payload.get("sim_courses", [])
+            self.semester_list = self.data_manager.load_data()
+            self._sort_semesters()
             self.refresh_display()
-            messagebox.showinfo("불러오기 완료", "JSON 데이터를 불러왔습니다.")
+            messagebox.showinfo("불러오기 완료", "저장된 성적 데이터를 불러왔습니다.")
         except Exception as e:
             messagebox.showerror("불러오기 오류", f"불러오기 실패:\n{e}")
 
